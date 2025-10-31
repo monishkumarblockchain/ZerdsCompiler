@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZerDs Compiler</title>
+
+  <!-- CodeMirror Styles & Theme -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/dracula.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+
+  <!-- Language Modes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/python/python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/shell/shell.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/go/go.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/ruby/ruby.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/r/r.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      background-color: #1e1e1e;
+      font-family: 'Fira Code', monospace;
+      color: #fff;
+    }
+
+    header {
+      background-color: #252526;
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    h1 {
+      color: #f39c12;
+      font-size: 1rem;
+    }
+
+    select,
+    button {
+      background-color: #333;
+      color: white;
+      border: 1px solid #444;
+      border-radius: 5px;
+      padding: 5px 10px;
+      font-family: 'Fira Code', monospace;
+    }
+
+    button {
+      background-color: #ff6f3c;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background-color: #ff8c5a;
+    }
+
+    button:disabled {
+      background-color: #666;
+      cursor: not-allowed;
+    }
+
+    #editor-container {
+      display: flex;
+      flex-direction: column;
+      height: 70vh;
+      border-top: 1px solid #333;
+      border-bottom: 1px solid #333;
+    }
+
+    #editor {
+      flex-grow: 1;
+    }
+
+    #output {
+      background-color: #111;
+      color: #00ff9d;
+      padding: 15px;
+      height: 20vh;
+      overflow-y: auto;
+      border-top: 2px solid #333;
+    }
+
+    #output h3 {
+      margin-top: 0;
+      color: #f39c12;
+    }
+
+    #error {
+      color: #ff6b6b;
+    }
+
+    footer {
+      text-align: center;
+      color: #aaa;
+      font-size: 0.8rem;
+      padding: 10px;
+    }
+
+    #visualizer-modal {
+      position: fixed;
+      z-index: 9999;
+      top: 0;
+      right: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(30, 30, 30, 0.30);
+      display: flex;
+      align-items: stretch;
+      justify-content: flex-end;
+      transition: background 0.3s;
+    }
+
+    #visualizer-backdrop {
+      flex: 1;
+      cursor: pointer;
+    }
+
+    #visualizer-popup {
+      width: 600px;
+      max-width: 95vw;
+      height: 100vh;
+      background: #191a21;
+      box-shadow: -4px 0 24px #000d;
+      resize: both;
+      overflow: auto;
+      position: relative;
+      transform: translateX(100%);
+      animation: slideIn 0.5s forwards;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #visualizer-close {
+      position: absolute;
+      right: 10px;
+      top: 7px;
+      z-index: 2;
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 1.7em;
+      cursor: pointer;
+    }
+
+    #visualizer-popup-content {
+      padding: 20px 5px 5px 5px;
+      flex: 1;
+    }
+
+    #resize-handle {
+      resize: both;
+      overflow: auto;
+      position: relative;
+      width: 15px;
+      height: 15px;
+      background: #444;
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      cursor: se-resize;
+      border-top-left-radius: 4px;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateX(100%);
+      }
+
+      to {
+        transform: translateX(0);
+      }
+    }
+
+    .complexity-info {
+      background: #1a1a2e;
+      border-left: 4px solid #f39c12;
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 4px;
+    }
+
+    .complexity-label {
+      color: #f39c12;
+      font-weight: bold;
+      margin-right: 8px;
+    }
+
+    .complexity-value {
+      color: #00ff9d;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>🚀 Online Code Compiler and Visualizer</h1>
+    <button id="visualizeBtn">
+      <i class="fa fa-eye"></i> Visualize Code
+    </button>
+
+    <div>
+      <label for="language">Language:</label>
+      <select id="language">
+        <option value="62">Java</option>
+        <option value="71">Python 3</option>
+        <option value="54">C++</option>
+        <option value="50">C</option>
+        <option value="63">JavaScript (Node.js)</option>
+        <option value="78">Kotlin</option>
+        <option value="60">Go</option>
+        <option value="72">Ruby</option>
+        <option value="46">Bash</option>
+        <option value="80">R</option>
+        <option value="68">PHP</option>
+        <option value="65">OCaml</option>
+        <option value="75">Swift</option>
+      </select>
+      <button id="run-btn">Run ▶</button>
+      <button id="show-complexity-btn">Show Complexity ℹ️</button>
+    </div>
+  </header>
+
+  <div id="editor-container">
+    <textarea id="editor">// Write your code here...</textarea>
+  </div>
+
+  <div id="output">
+    <h3>Output:</h3>
+    <pre id="result">Click "Run" to execute your code...</pre>
+  </div>
+  <div id="visualizer-output"></div>
+
+  <footer>⚙️ Built with HTML, CSS, JS & Judge0 API</footer>
+  
+  <!-- Popup/slide visualizer modal -->
+  <div id="visualizer-modal" style="display:none;">
+    <div id="visualizer-backdrop"></div>
+    <div id="visualizer-popup">
+      <button id="visualizer-close"><i class="fa fa-times"></i></button>
+      <div id="visualizer-popup-content"></div>
+      <div id="resize-handle"></div>
+    </div>
+  </div>
+
+  <script>
+    // Show visualizer in a slide-out modal popup
+    document.getElementById('visualizeBtn').addEventListener('click', () => {
+      const code = editor.getValue().trim();
+      const langId = languageSelect.value;
+      const popupDiv = document.getElementById('visualizer-popup-content');
+      const modal = document.getElementById('visualizer-modal');
+
+      // Only Python 3 for now
+      if (langId !== "71") {
+        popupDiv.innerHTML = "<span style='color: #ff6b6b'>Visualizer is supported only for Python 3 at the moment.</span>";
+      } else {
+        const url = 'https://pythontutor.com/visualize.html#code=' +
+          encodeURIComponent(code) +
+          '&cumulative=false&heapPrimitives=nevernest&mode=display&origin=opt-frontend.js&py=3&rawInputLstJSON=%5B%5D&textReferences=false';
+
+        popupDiv.innerHTML = `
+      <iframe src="${url}" width="100%" height="500px" style="border:2px solid #444; background:#1e1e1e"></iframe>
+      <div style="font-size:0.8em;margin-top:5px;color:#888">
+        Powered by <a href="https://pythontutor.com" target="_blank" style="color:#f39c12">Python Tutor</a>.
+      </div>
+    `;
+      }
+      modal.style.display = "flex";
+    });
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      const iframe = document.querySelector('#visualizer-popup iframe');
+      if (iframe) {
+        iframe.style.width = "100%";
+        iframe.style.height = "80vh";
+      }
+    });
+
+    // Close popup when clicking X or background
+    document.getElementById('visualizer-close').onclick =
+      document.getElementById('visualizer-backdrop').onclick = function () {
+        document.getElementById('visualizer-modal').style.display = "none";
+      };
+
+    const editor = CodeMirror.fromTextArea(document.getElementById("editor"), {
+      mode: "text/x-java",
+      theme: "dracula",
+      lineNumbers: true,
+      autoCloseBrackets: true,
+      matchBrackets: true,
+      indentUnit: 4,
+      smartIndent: true,
+    });
+    
+    const languageSelect = document.getElementById("language");
+    const result = document.getElementById("result");
+    const runBtn = document.getElementById("run-btn");
+
+    // Judge0 API Configuration
+    const RAPIDAPI_KEY = "0f910b094amsh5118396153e685cp1d989fjsn2bed2da8ad6e";
+    const RAPIDAPI_HOST = "judge0-ce.p.rapidapi.com";
+
+    // Complexity Analysis API Configuration
+    const COMPLEXITY_API_KEY = "37341ba6589d992c042dab3c6568e005";
+
+    // Example code snippets
+    const exampleCodes = {
+      "62": `public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello, Java!");
+    }
+}`,
+      "71": `print("Hello, Python!")`,
+      "54": `#include <iostream>
+using namespace std;
+int main() {
+    cout << "Hello, C++!" << endl;
+    return 0;
+}`,
+      "50": `#include <stdio.h>
+int main() {
+    printf("Hello, C!\\n");
+    return 0;
+}`,
+      "63": `console.log("Hello, JavaScript (Node.js)!");`,
+      "78": `fun main() {
+    println("Hello, Kotlin!")
+}`,
+      "60": `package main
+import "fmt"
+func main() {
+    fmt.Println("Hello, Go!")
+}`,
+      "72": `puts "Hello, Ruby!"`,
+      "46": `echo "Hello from Bash!"`,
+      "80": `x <- c(1, 2, 3, 4)
+print(mean(x))`,
+      "68": `<?php
+echo "Hello, PHP!";
+?>`,
+      "65": `print_endline("Hello from OCaml!")`,
+      "75": `print("Hello, Swift!")`
+    };
+
+    // Change editor mode and load sample code dynamically
+    languageSelect.addEventListener("change", () => {
+      const langId = languageSelect.value;
+
+      if (langId === "62") editor.setOption("mode", "text/x-java");
+      else if (langId === "54" || langId === "50") editor.setOption("mode", "text/x-c++src");
+      else if (langId === "71") editor.setOption("mode", "text/x-python");
+      else if (langId === "63") editor.setOption("mode", "javascript");
+      else if (langId === "78") editor.setOption("mode", "text/x-kotlin");
+      else if (langId === "60") editor.setOption("mode", "go");
+      else if (langId === "72") editor.setOption("mode", "text/x-ruby");
+      else if (langId === "46") editor.setOption("mode", "shell");
+      else if (langId === "80") editor.setOption("mode", "text/x-rsrc");
+      else if (langId === "68") editor.setOption("mode", "application/x-httpd-php");
+      else editor.setOption("mode", "text/plain");
+
+      editor.setValue(exampleCodes[langId] || "// Write your code here...");
+    });
+
+    // Run code via Judge0 API
+    async function createSubmission(code, languageId) {
+      const url = `https://${RAPIDAPI_HOST}/submissions?base64_encoded=false&wait=true`;
+      const payload = { source_code: code, language_id: parseInt(languageId), stdin: "" };
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-RapidAPI-Key": RAPIDAPI_KEY,
+          "X-RapidAPI-Host": RAPIDAPI_HOST
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+      return await response.json();
+    }
+
+    // Analyze code complexity using API
+    async function analyzeComplexity(code, languageId) {
+      try {
+        // Replace with your actual complexity API endpoint
+        const response = await fetch('https://api.complexity-analyzer.com/analyze', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${COMPLEXITY_API_KEY}`
+          },
+          body: JSON.stringify({
+            code: code,
+            language: getLanguageName(languageId)
+          })
+        });
+
+        if (response.ok) {
+          return await response.json();
+        } else {
+          // Fallback to basic analysis if API fails
+          return performBasicAnalysis(code);
+        }
+      } catch (error) {
+        console.error('Complexity API error:', error);
+        return performBasicAnalysis(code);
+      }
+    }
+
+    // Basic complexity analysis fallback
+    function performBasicAnalysis(code) {
+      const lines = code.split('\n').filter(line => line.trim() !== '');
+      const loops = (code.match(/\bfor\b|\bwhile\b|\bdo\b/g) || []).length;
+      const recursiveCalls = (code.match(/\w+\s*\([^)]*\)\s*{[\s\S]*?\1\s*\(/g) || []).length;
+      
+      let timeComplexity = "O(1)";
+      let spaceComplexity = "O(1)";
+      let algorithm = "Linear Code";
+
+      if (recursiveCalls > 0) {
+        algorithm = "Recursive Algorithm";
+        timeComplexity = "O(2^n) or O(n!)";
+        spaceComplexity = "O(n)";
+      } else if (loops >= 3) {
+        algorithm = "Nested Loop Algorithm";
+        timeComplexity = "O(n³) or higher";
+        spaceComplexity = "O(1)";
+      } else if (loops === 2) {
+        algorithm = "Nested Loop Algorithm";
+        timeComplexity = "O(n²)";
+        spaceComplexity = "O(1)";
+      } else if (loops === 1) {
+        algorithm = "Single Loop Algorithm";
+        timeComplexity = "O(n)";
+        spaceComplexity = "O(1)";
+      }
+
+      if (code.includes('sort') || code.includes('Sort')) {
+        algorithm = "Sorting Algorithm";
+        timeComplexity = "O(n log n)";
+      }
+
+      if (code.includes('Array') || code.includes('List') || code.includes('[]')) {
+        spaceComplexity = "O(n)";
+      }
+
+      return {
+        algorithm: algorithm,
+        timeComplexity: timeComplexity,
+        spaceComplexity: spaceComplexity
+      };
+    }
+
+    // Get language name from ID
+    function getLanguageName(langId) {
+      const langMap = {
+        "62": "java", "71": "python", "54": "cpp", "50": "c",
+        "63": "javascript", "78": "kotlin", "60": "go", "72": "ruby",
+        "46": "bash", "80": "r", "68": "php", "65": "ocaml", "75": "swift"
+      };
+      return langMap[langId] || "unknown";
+    }
+
+    // Format complexity output
+    function formatComplexityOutput(complexityData, executionData) {
+      const executionTime = executionData.time ? parseFloat(executionData.time).toFixed(3) : "N/A";
+      const memory = executionData.memory ? (executionData.memory / 1024).toFixed(2) : "N/A";
+
+      return `
+<div class="complexity-info">
+  <div><span class="complexity-label">🔍 Detected Algorithm:</span><span class="complexity-value">${complexityData.algorithm}</span></div>
+  <div><span class="complexity-label">⏱️ Time Complexity:</span><span class="complexity-value">${complexityData.timeComplexity}</span></div>
+  <div><span class="complexity-label">💾 Space Complexity:</span><span class="complexity-value">${complexityData.spaceComplexity}</span></div>
+  <div><span class="complexity-label">⚡ Execution Time:</span><span class="complexity-value">${executionTime} sec</span></div>
+  <div><span class="complexity-label">🧠 Memory Used:</span><span class="complexity-value">${memory} KB</span></div>
+</div>
+
+--- Program Output ---
+${executionData.stdout || executionData.stderr || executionData.compile_output || "No output"}
+`;
+    }
+
+    runBtn.addEventListener("click", async () => {
+      const code = editor.getValue().trim();
+      const languageId = languageSelect.value;
+
+      if (!code) {
+        result.textContent = "Please write some code!";
+        result.className = "error";
+        return;
+      }
+
+      result.textContent = "⏳ Running your code...";
+      runBtn.disabled = true;
+
+      try {
+        const data = await createSubmission(code, languageId);
+        if (data.stdout) result.textContent = data.stdout;
+        else if (data.stderr) result.textContent = "Error:\n" + data.stderr;
+        else if (data.compile_output) result.textContent = "Compilation Error:\n" + data.compile_output;
+        else result.textContent = "No output produced.";
+      } catch (err) {
+        result.textContent = "❌ Error: " + err.message;
+        result.className = "error";
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+
+    // Show Complexity Button Handler
+    const showComplexityBtn = document.getElementById("show-complexity-btn");
+
+    showComplexityBtn.addEventListener("click", async () => {
+      const code = editor.getValue().trim();
+      const languageId = languageSelect.value;
+
+      if (!code) {
+        result.textContent = "Please write some code first!";
+        result.className = "error";
+        return;
+      }
+
+      result.innerHTML = "⏳ Analyzing code complexity and running...";
+      showComplexityBtn.disabled = true;
+
+      try {
+        // Run the code and get execution metrics
+        const executionData = await createSubmission(code, languageId);
+        
+        // Analyze complexity
+        const complexityData = await analyzeComplexity(code, languageId);
+
+        // Format and display results
+        result.innerHTML = formatComplexityOutput(complexityData, executionData);
+        result.className = "";
+      } catch (err) {
+        result.textContent = "❌ Error: " + err.message;
+        result.className = "error";
+      } finally {
+        showComplexityBtn.disabled = false;
+      }
+    });
+
+    // Default code on page load
+    editor.setValue(exampleCodes["62"]);
+  </script>
+
+</body>
+
+</html>
